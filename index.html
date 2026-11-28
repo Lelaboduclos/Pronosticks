@@ -1329,5 +1329,6 @@ function astuce(){if(window.astuceVue||installee)return;window.astuceVue=1;
 // ---- Démarrage ----
 sb.auth.getSession().then(async({data})=>{if(data.session){const ok=await entrer();if(!ok)go('accueil');}else go('accueil');});
 </script>
+ <script src="labo-patch.js"></script>
 </body>
 </html>
