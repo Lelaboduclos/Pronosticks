@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administration</title>
+<style>
+body{margin:0;background:#0b0f1a;color:#e8f4ff;font-family:system-ui,sans-serif;padding:16px}
+h1{font-size:22px;color:#4df3ff;text-shadow:0 0 12px #4df3ff}
+.bloc{display:none;max-width:900px;margin:auto}
+input,button{font-size:18px;padding:14px;border-radius:12px;border:1px solid #4df3ff55;background:#111a2e;color:#fff;width:100%;box-sizing:border-box;margin:6px 0}
+button{background:linear-gradient(90deg,#ff3d9a,#7a5cff);border:0;font-weight:700}
+button.sec{background:#17233d;border:1px solid #4df3ff88}
+#etat{margin:10px 0;color:#ffd75e;white-space:pre-wrap}
+.perf{display:flex;gap:10px;margin:12px 0}.perf div{flex:1;background:#111a2e;border-radius:12px;padding:10px;text-align:center}
+.perf b{display:block;font-size:24px;color:#4df3ff}
+.tab{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:8px;border-bottom:1px solid #22304f;text-align:left;white-space:nowrap}
+</style></head><body>
+
+<div id="connexion" class="bloc">
+  <h1>Pronostic Mon Bichon Plus</h1>
+  <input id="email" type="email" placeholder="Adresse e-mail" autocomplete="username">
+  <input id="mdp" type="password" placeholder="Mot de passe" autocomplete="current-password">
+  <button onclick="connexion()">Se connecter</button>
+  <div id="msg" style="color:#ff7a9a"></div>
+</div>
+
+<div id="refus" class="bloc">
+  <h1>Accès réservé</h1>
+  <p>Cette page est réservée à l'administratrice.</p>
+  <button class="sec" onclick="deco()">Se déconnecter</button>
+</div>
+
+<div id="admin" class="bloc">
+  <h1>Pronostic Mon Bichon Plus</h1>
+  <button onclick="lancer('analyser',false)">Analyser les matchs sans pronostic</button>
+  <button class="sec" onclick="lancer('analyser',true)">Tout ré-analyser</button>
+  <button class="sec" onclick="lancer('resultats',false)">Mettre à jour les résultats</button>
+  <div id="etat"></div>
+  <div class="perf">
+    <div><b id="pTotal">0</b>jugés</div>
+    <div><b id="pBons">0</b>bons</div>
+    <div><b id="pTaux">-</b>réussite</div>
+  </div>
+  <div class="tab"><table id="liste"></table></div>
+  <button class="sec" onclick="deco()">Se déconnecter</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SB_URL = "https://herjmwgirdrpfawwsfec.supabase.co";
+const SB_KEY = "sb_publishable_1-d455iPyqKCBsK-s70tjA_0e-l8hEh";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function montrer(v){ for (const id of ["connexion","refus","admin"]) $(id).style.display = id===v ? "block" : "none"; }
+async function demarrer(){
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return montrer("connexion");
+  const { data: adm } = await sb.rpc("est_admin");
+  if (adm !== true) return montrer("refus");
+  montrer("admin"); charger();
+}
+async function connexion(){
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("mdp").value });
+  if (error) $("msg").textContent = "Connexion impossible : " + error.message; else demarrer();
+}
+async function deco(){ await sb.auth.signOut(); montrer("connexion"); }
+async function lancer(action, force){
+  $("etat").textContent = "En cours… (jusqu'à 2 minutes)";
+  const { data, error } = await sb.functions.invoke("bichon-plus", { body: { action, force } });
+  if (error) {
+    let t = error.message;
+    try { const j = await error.context.json(); t = j.erreur || t; } catch (e) {}
+    $("etat").textContent = "Erreur : " + t; return;
+  }
+  if (data.analyses !== undefined) {
+    $("etat").textContent = data.analyses + " match(s) analysé(s)" + (data.restants ? ", " + data.restants + " restant(s) : relance le bouton" : "")
+      + (data.erreurs && data.erreurs.length ? "\nErreurs :\n" + data.erreurs.join("\n") : "");
+  } else {
+    $("etat").textContent = (data.mis_a_jour ?? 0) + " résultat(s) mis à jour";
+  }
+  charger();
+}
+async function charger(){
+  const { data, error } = await sb.from("bichon_pronos").select("*").order("date_match", { ascending: false }).limit(80);
+  if (error) { $("liste").innerHTML = "<tr><td>" + esc(error.message) + "</td></tr>"; return; }
+  const jug = data.filter((r) => r.correct !== null), bons = jug.filter((r) => r.correct === true).length;
+  $("pTotal").textContent = jug.length; $("pBons").textContent = bons;
+  $("pTaux").textContent = jug.length ? Math.round(100 * bons / jug.length) + " %" : "-";
+  $("liste").innerHTML = "<tr><th>Match</th><th>Prévu</th><th>Conf.</th><th>Score</th><th>Réel</th><th></th><th>Buteurs</th></tr>"
+    + data.map((r) => "<tr><td>" + esc(r.equipe1) + " - " + esc(r.equipe2) + "</td><td>" + esc(r.resultat_prevu) + "</td><td>" + esc(r.confiance) + " %</td><td>" + esc(r.score || "-")
+      + "</td><td>" + esc(r.reel || "-") + "</td><td>" + (r.correct === true ? "✅" : r.correct === false ? "❌" : "") + "</td><td>" + esc(r.buteurs || "-") + "</td></tr>").join("");
+}
+demarrer();
+</script></body></html>
