@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pronostic Mon Bichon Plus</title>
+<style>
+body{margin:0;background:#0b0f1a;color:#e8f4ff;font-family:system-ui,sans-serif;padding:16px}
+h1{font-size:22px;color:#4df3ff;text-shadow:0 0 12px #4df3ff;margin:4px 0 14px}
+.carte{background:#111a2e;border:1px solid #4df3ff33;border-radius:14px;padding:12px;margin:10px 0;max-width:720px}
+.m{font-weight:700;font-size:17px}.d{color:#9fb3d1;font-size:13px}
+.p{color:#ffd75e;font-weight:700;margin-top:6px}
+.b{margin-top:6px;font-size:14px}
+.r{color:#b8c7e0;font-size:13px;margin-top:6px}
+</style></head><body>
+<h1>Pronostic Mon Bichon Plus</h1>
+<div id="liste">Chargement…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb = supabase.createClient("https://herjmwgirdrpfawwsfec.supabase.co", "sb_publishable_1-d455iPyqKCBsK-s70tjA_0e-l8hEh");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const L = document.getElementById("liste");
+function raisons(a){
+  if (!a) return "";
+  return Object.values(a).filter((x) => x && x.valeur !== null && x.valeur !== undefined && x.raison)
+    .sort((x, y) => Math.abs(y.valeur) - Math.abs(x.valeur)).slice(0, 2).map((x) => esc(x.raison)).join(" • ");
+}
+async function go(){
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) { L.textContent = "Connecte-toi d'abord dans l'application Le Labo du Clos, puis reviens sur cette page."; return; }
+  const { data, error } = await sb.from("bichon_pronos")
+    .select("equipe1,equipe2,sport,date_match,resultat_prevu,score,confiance,buteurs,analyse")
+    .order("date_match", { ascending: false }).limit(60);
+  if (error) { L.textContent = "Erreur : " + error.message; return; }
+  if (!data.length) { L.textContent = "Aucun pronostic pour le moment."; return; }
+  L.innerHTML = data.map((r) => {
+    const issue = r.resultat_prevu === "1" ? "Victoire " + esc(r.equipe1) : r.resultat_prevu === "2" ? "Victoire " + esc(r.equipe2) : "Match nul";
+    const d = new Date(r.date_match);
+    const date = isNaN(d) ? esc(r.date_match) : d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return '<div class="carte"><div class="m">' + esc(r.equipe1) + " - " + esc(r.equipe2) + '</div><div class="d">' + esc(r.sport) + " • " + date + "</div>"
+      + '<div class="p">' + issue + (r.score ? " • score " + esc(r.score) : "") + " • confiance " + esc(r.confiance) + " %</div>"
+      + (r.buteurs ? '<div class="b">⚽ ' + esc(r.buteurs) + "</div>" : "")
+      + (raisons(r.analyse) ? '<div class="r">' + raisons(r.analyse) + "</div>" : "") + "</div>";
+  }).join("");
+}
+go();
+</script></body></html>
