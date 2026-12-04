@@ -67,7 +67,7 @@ async function connexion(){
 async function deco(){ await sb.auth.signOut(); montrer("connexion"); }
 async function lancer(action, force){
   $("etat").textContent = "En cours… (jusqu'à 2 minutes)";
-  const { data, error } = await sb.functions.invoke("clever-responder", { body: { action, force } });
+  const { data, error } = await sb.functions.invoke("bichon-plus", { body: { action, force } });
   if (error) {
     let t = error.message;
     try { const j = await error.context.json(); t = j.erreur || t; } catch (e) {}
